@@ -18,6 +18,8 @@ Every loader writes its own code for the space, time and uncertainty coordinates
 | duplicate times | n/a | kept | kept | n/a |
 | station elevation | n/a | n/a | n/a | `altitude` (the POINT spec names `elevation`) |
 
+The anemoi-datasets, anemoi-inference and IFS columns describe those loaders as rewritten in mlwp-data-loaders#24, #25 and #27.
+
 The `member` coordinate had the same problem. mlwp-data-specs#35 settled its conventions, and `apply_member_conventions` (mlwp-data-loaders#27) applies them in one place.
 
 How should loaders make their datasets follow one convention on every trait axis, including the conventions the specs don't check?
@@ -124,5 +126,5 @@ The conventions:
 
 * mlwp-data-specs#35: member conventions. mlwp-data-specs#37: identifying the control member (open).
 * mlwp-data-specs#39: `lead_time` units and the conventions proposed for the specs.
-* mlwp-data-loaders#24, #25, #27: the lazy loader rewrites. The helpers are applied to all four loaders in one PR, after those are merged.
+* mlwp-data-loaders#24, #25, #27: the lazy loader rewrites. The helpers and their use in all four loaders come in one PR, opened after those three are merged, because it changes their loaders and renames #27's `apply_member_conventions` to `apply_uncertainty_conventions`.
 * Not yet done: regular latitude/longitude grids, quantile conventions, merging `cf` and `pf` members (waits for mlwp-data-specs#37).
