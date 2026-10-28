@@ -10,11 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `mlwp_data_loaders.ensemble.apply_member_conventions`: renames an ensemble's member coordinate to `member`, casts its labels to integers, sets the CF `realization` attributes and makes it the leading dimension. Loaders that return ensembles call it last. @mpvginde
 - `variables` argument in the IFS forecast loader. @mpvginde
+- `valid_times` argument (label slice) in the `anemoi-datasets` loader to load part of the record. @michielv
 
 ### Changed
 - The IFS forecast loader is lazy: each dask chunk holds one lead time of one reference time on the whole grid, with the members grouped up to dask's `array.chunk-size`, so selecting lead times reads only their fields. The old default (`chunks=None`) read all files into memory. **Breaking:** the `chunks` argument is removed. @mpvginde
 - The IFS forecast loader returns `(member, reference_time, lead_time, grid_index)`, keeps a scalar `member` for a file holding a single control or perturbed member, and skips files whose lead times, members or variables differ from the most common ones, with a warning. @mpvginde
 - `dask` is now a required dependency. @mpvginde
+- The `anemoi-datasets` loader builds a dask graph whose size no longer depends on the length of the record: all variables are split lazily from one shared read, so each on-disk chunk is read once per compute, using zarr's fast basic-indexing path. **Breaking:** the `chunks` argument is removed; dask chunks follow the store's on-disk time chunks. @michielv
 
 ### Fixed
 - The IFS forecast loader opens files with cfgrib whatever their extension. @mpvginde
