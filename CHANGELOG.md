@@ -27,10 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All bundled loaders apply the `mlwp_data_loaders.conventions` helpers, so their coordinates follow one convention. @mpvginde
   - The `anemoi-datasets` loader returns float64 latitude/longitude, as stored, instead of float32, with longitudes in [-180, 180) instead of 0–360.
   - The `anemoi-inference` and IFS forecast loaders return reference times in increasing order whatever the order of the paths, and raise if two files hold the same reference time.
-  - The HARP obstable loader returns `valid_time` as `datetime64[ns]` instead of `datetime64[us]` (pandas 3). **Breaking:** the station `altitude` coordinate is renamed `elevation`, the name in the `point` space profile.
+  - **Breaking:** the HARP obstable loader's station `altitude` coordinate is renamed `elevation`, the name in the `point` space profile.
+- The HARP obstable loader is lazy: loading reads only the valid times and the station coordinates, instead of the whole table into memory. Each dask chunk holds a range of valid times of all stations, as many as fit in dask's `array.chunk-size` with all requested variables, read with one indexed query; the variables are split from that shared read, so the graph has `2 + n_variables` layers whatever the length of the record. `variables` can also be a single name, and `valid_time` is `datetime64[ns]`. @mpvginde
+- The HARP obstable loader takes each station's latitude, longitude and altitude from its latest row. **Breaking:** they change for stations whose coordinates vary within the table, whose latitude and longitude were the minimum over all rows and whose altitude came from an arbitrary row. @mpvginde
 
 ### Fixed
 - The IFS forecast loader opens files with cfgrib whatever their extension. @mpvginde
+- The HARP obstable loader opens the file read-only and closes it again: a missing path raises `FileNotFoundError` instead of creating an empty database. Unknown `variables` raise a `ValueError`, and column names are quoted in SQL, so a name such as `10si` is no longer read as the number 10. @mpvginde
 
 ## [0.1.0](https://github.com/mlwp-tools/mlwp-data-loaders/releases/tag/v0.1.0)
 
