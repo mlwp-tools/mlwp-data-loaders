@@ -33,16 +33,13 @@ import numpy as np
 import xarray as xr
 from dask.utils import parse_bytes
 from loguru import logger
-from mlwp_data_specs.api import (
-    SPACE_TRAIT_ATTR,
-    TIME_TRAIT_ATTR,
-    UNCERTAINTY_TRAIT_ATTR,
-    Space,
-    Time,
-    Uncertainty,
-)
+from mlwp_data_specs.api import Space, Time
 
-from mlwp_data_loaders.ensemble import apply_member_conventions
+from mlwp_data_loaders.conventions import (
+    apply_space_conventions,
+    apply_time_conventions,
+    apply_uncertainty_conventions,
+)
 
 try:
     import cfgrib  # noqa: F401
@@ -64,7 +61,9 @@ def load_dataset(
     Load IFS forecast GRIB files as one lazy, dask-backed dataset.
 
     Files whose lead times, members or variables differ from the most common
-    ones (e.g. a run that stopped early) are skipped with a warning.
+    ones (e.g. a run that stopped early) are skipped with a warning. The
+    forecasts come out in reference time order, and two holding the same
+    reference time raise a ``ValueError``.
 
     Parameters
     ----------
@@ -112,6 +111,8 @@ def load_dataset(
                 f"members, grid or variables differ from the most common ones, "
                 f"those of {reference} ({_describe(common)})"
             )
+    # In time order, so that the concatenated dataset needs no sorting
+    kept.sort(key=lambda path: forecasts[path]["reference_time"].values.min())
 
     grid = forecasts[reference]
     chunks = _field_chunks(grid)
@@ -125,32 +126,13 @@ def load_dataset(
         combine_attrs="override",
     )
 
-    longitude = (grid["longitude"].values + 180.0) % 360.0 - 180.0
     ds = ds.assign_coords(
-        latitude=(
-            "grid_index",
-            grid["latitude"].values,
-            {"standard_name": "latitude", "units": "degrees_north"},
-        ),
-        longitude=(
-            "grid_index",
-            longitude,
-            {"standard_name": "longitude", "units": "degrees_east"},
-        ),
+        latitude=("grid_index", grid["latitude"].values),
+        longitude=("grid_index", grid["longitude"].values),
     )
-    ds.coords["reference_time"].attrs["standard_name"] = "forecast_reference_time"
-    ds.coords["lead_time"].attrs.update(
-        {"standard_name": "forecast_period", "units": "hours"}
-    )
-
-    ds = apply_member_conventions(ds.transpose("reference_time", "lead_time", ...))
-
-    ds.attrs[TIME_TRAIT_ATTR] = Time.FORECAST
-    ds.attrs[SPACE_TRAIT_ATTR] = Space.GRID
-    ds.attrs[UNCERTAINTY_TRAIT_ATTR] = (
-        Uncertainty.ENSEMBLE if "member" in ds.dims else Uncertainty.DETERMINISTIC
-    )
-    return ds
+    ds = apply_time_conventions(ds, Time.FORECAST)
+    ds = apply_space_conventions(ds, Space.GRID)
+    return apply_uncertainty_conventions(ds)
 
 
 def _open_forecast(path: str, variables: list[str] | None, **kwargs: Any) -> xr.Dataset:

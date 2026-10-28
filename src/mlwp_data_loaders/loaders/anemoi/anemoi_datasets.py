@@ -20,13 +20,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import xarray as xr
-from mlwp_data_specs.api import (
-    SPACE_TRAIT_ATTR,
-    TIME_TRAIT_ATTR,
-    UNCERTAINTY_TRAIT_ATTR,
-    Space,
-    Time,
-    Uncertainty,
+from mlwp_data_specs.api import Space, Time
+
+from mlwp_data_loaders.conventions import (
+    apply_space_conventions,
+    apply_time_conventions,
+    apply_uncertainty_conventions,
 )
 
 DROP_VARS = [
@@ -136,28 +135,15 @@ def load_dataset(
         for name in variables
     }
     coords = {
-        "valid_time": (
-            "valid_time",
-            dates[time_slice].values,
-            {"standard_name": "time"},
-        ),
-        "latitude": (
-            "grid_index",
-            ds["latitudes"].values.astype(np.float32),
-            {"standard_name": "latitude", "units": "degrees_north"},
-        ),
-        "longitude": (
-            "grid_index",
-            ds["longitudes"].values.astype(np.float32),
-            {"standard_name": "longitude", "units": "degrees_east"},
-        ),
+        "valid_time": ("valid_time", dates[time_slice].values),
+        "latitude": ("grid_index", ds["latitudes"].values),
+        "longitude": ("grid_index", ds["longitudes"].values),
     }
 
     ds_out = xr.Dataset(data_vars, coords=coords)
-    ds_out.attrs[TIME_TRAIT_ATTR] = Time.OBSERVATION
-    ds_out.attrs[SPACE_TRAIT_ATTR] = Space.GRID
-    ds_out.attrs[UNCERTAINTY_TRAIT_ATTR] = Uncertainty.DETERMINISTIC
-    return ds_out
+    ds_out = apply_time_conventions(ds_out, Time.OBSERVATION)
+    ds_out = apply_space_conventions(ds_out, Space.GRID)
+    return apply_uncertainty_conventions(ds_out)
 
 
 def _take_variable(block: np.ndarray, index: int) -> np.ndarray:

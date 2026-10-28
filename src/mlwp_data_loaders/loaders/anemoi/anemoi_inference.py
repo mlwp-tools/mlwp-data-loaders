@@ -28,13 +28,12 @@ import h5netcdf
 import numpy as np
 import xarray as xr
 from loguru import logger
-from mlwp_data_specs.api import (
-    SPACE_TRAIT_ATTR,
-    TIME_TRAIT_ATTR,
-    UNCERTAINTY_TRAIT_ATTR,
-    Space,
-    Time,
-    Uncertainty,
+from mlwp_data_specs.api import Space, Time
+
+from mlwp_data_loaders.conventions import (
+    apply_space_conventions,
+    apply_time_conventions,
+    apply_uncertainty_conventions,
 )
 
 DIMS = ("time", "values")
@@ -54,6 +53,8 @@ def load_dataset(
 
     Files whose lead times differ from the most common ones (e.g. a run that
     stopped early) or that lack one of ``variables`` are skipped with a warning.
+    The forecasts come out in reference time order, and two files with the
+    same reference time raise a ``ValueError``.
 
     Parameters
     ----------
@@ -115,6 +116,8 @@ def load_dataset(
             logger.warning(f"Skipping {path}: variables {missing} not found")
         else:
             kept.append(path)
+    # In time order, so that sorting doesn't add a layer to every variable
+    kept.sort(key=lambda path: valid_times[path][0])
 
     # One chunk per file; each read task gets a block holding its file's path
     path_blocks = da.from_array(np.array(kept), chunks=1)
@@ -135,28 +138,20 @@ def load_dataset(
         )
         for name, template in templates.items()
     }
-    latitude.attrs.update({"standard_name": "latitude", "units": "degrees_north"})
-    longitude.attrs.update({"standard_name": "longitude", "units": "degrees_east"})
     coords = {
         "reference_time": (
             "reference_time",
             np.array([valid_times[path][0] for path in kept]),
-            {"standard_name": "forecast_reference_time"},
         ),
-        "lead_time": (
-            "lead_time",
-            common,
-            {"standard_name": "forecast_period", "units": "hours"},
-        ),
+        "lead_time": ("lead_time", common),
         "latitude": ("grid_index", latitude.data, latitude.attrs),
         "longitude": ("grid_index", longitude.data, longitude.attrs),
     }
 
     ds_out = xr.Dataset(data_vars, coords=coords, attrs=attrs)
-    ds_out.attrs[TIME_TRAIT_ATTR] = Time.FORECAST
-    ds_out.attrs[SPACE_TRAIT_ATTR] = Space.GRID
-    ds_out.attrs[UNCERTAINTY_TRAIT_ATTR] = Uncertainty.DETERMINISTIC
-    return ds_out
+    ds_out = apply_time_conventions(ds_out, Time.FORECAST)
+    ds_out = apply_space_conventions(ds_out, Space.GRID)
+    return apply_uncertainty_conventions(ds_out)
 
 
 @contextlib.contextmanager

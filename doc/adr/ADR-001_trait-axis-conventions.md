@@ -65,7 +65,7 @@ The conventions:
 | axis | convention |
 |---|---|
 | all | Dimension order `(member \| quantile, time dims, other dims, space dim)`. The space dim comes last because it is never split and is read as one field. A transpose that changes nothing adds no dask layer. |
-| space | Stacked layouts only: `grid_index` or `point_index`. Longitude is wrapped to [-180, 180) (`(lon + 180) % 360 - 180`), which changes values, not the data order; `valid_min`, `valid_max` and `valid_range` are dropped from its attributes. |
+| space | Stacked layouts only: `grid_index` or `point_index`. Longitude is wrapped to [-180, 180) by shifting only the values outside that range by one turn. Unlike `(lon + 180) % 360 - 180`, this leaves in-range values bit for bit, so grids from different sources still compare equal, and the shift is exact. It changes values, not the order of the data. `valid_min`, `valid_max` and `valid_range` are dropped from the longitude attributes. |
 | space | Latitude and longitude are float64 numpy coordinates with CF `standard_name` and `units`. A POINT `elevation` coordinate gets `units: m` and `standard_name: surface_altitude`. |
 | time | `reference_time` and `valid_time` are `datetime64[ns]`; `lead_time` is `timedelta64[ns]`. A numeric `lead_time` with `units` in s/seconds/h/hours is converted. A scalar time coordinate the profile requires becomes a dimension of length one. |
 | time | Time dimensions are sorted if they are not increasing. Duplicate labels raise a `ValueError`. |

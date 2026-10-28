@@ -6,13 +6,12 @@ import sqlite3
 
 import pandas as pd
 import xarray as xr
-from mlwp_data_specs.api import (
-    SPACE_TRAIT_ATTR,
-    TIME_TRAIT_ATTR,
-    UNCERTAINTY_TRAIT_ATTR,
-    Space,
-    Time,
-    Uncertainty,
+from mlwp_data_specs.api import Space, Time
+
+from mlwp_data_loaders.conventions import (
+    apply_space_conventions,
+    apply_time_conventions,
+    apply_uncertainty_conventions,
 )
 
 COORDS = {
@@ -20,7 +19,7 @@ COORDS = {
     "latitude": "lat",
     "valid_time": "validdate",
     "code": "SID",
-    "altitude": "elev",
+    "elevation": "elev",
 }
 
 
@@ -65,7 +64,7 @@ def load_dataset(
 
     # Read the station details (coordinates) using SID as code
     codes = pd.read_sql(
-        "SELECT SID as code, MIN(lat) AS latitude, MIN(lon) AS longitude, elev as altitude FROM SYNOP GROUP BY SID",
+        "SELECT SID as code, MIN(lat) AS latitude, MIN(lon) AS longitude, elev AS elevation FROM SYNOP GROUP BY SID",
         conn,
         index_col="code",
     ).to_xarray()
@@ -88,28 +87,13 @@ def load_dataset(
     # Align coordinates using the code index
     lon_values = codes["longitude"].sel(code=ds["code"]).values
     lat_values = codes["latitude"].sel(code=ds["code"]).values
-    alt_values = codes["altitude"].sel(code=ds["code"]).values
+    elevation_values = codes["elevation"].sel(code=ds["code"]).values
 
     ds = ds.assign_coords(
         longitude=("code", lon_values),
         latitude=("code", lat_values),
-        altitude=("code", alt_values),
+        elevation=("code", elevation_values),
     )
-
-    ds.coords["valid_time"].attrs["standard_name"] = "time"
-    ds.coords["latitude"].attrs.update(
-        {"standard_name": "latitude", "units": "degrees_north"}
-    )
-    ds.coords["longitude"].attrs.update(
-        {"standard_name": "longitude", "units": "degrees_east"}
-    )
-
-    ds_final = ds.rename_dims({"code": "point_index"}).transpose(
-        "valid_time", "point_index"
-    )
-
-    ds_final.attrs[TIME_TRAIT_ATTR] = Time.OBSERVATION
-    ds_final.attrs[SPACE_TRAIT_ATTR] = Space.POINT
-    ds_final.attrs[UNCERTAINTY_TRAIT_ATTR] = Uncertainty.DETERMINISTIC
-
-    return ds_final
+    ds = apply_time_conventions(ds, Time.OBSERVATION)
+    ds = apply_space_conventions(ds, Space.POINT, dim="code")
+    return apply_uncertainty_conventions(ds)

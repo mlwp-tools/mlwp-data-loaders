@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `mlwp_data_loaders.ensemble.apply_member_conventions`: renames an ensemble's member coordinate to `member`, casts its labels to integers, sets the CF `realization` attributes and makes it the leading dimension. Loaders that return ensembles call it last. @mpvginde
+- `mlwp_data_loaders.conventions`, with one helper per trait axis that every bundled loader calls last (ADR-001). @mpvginde
+  - `apply_time_conventions`: `datetime64[ns]`/`timedelta64[ns]` times with their CF standard names, sorted, with duplicates raising.
+  - `apply_space_conventions`: `grid_index`/`point_index`, float64 latitude/longitude with their CF attributes, longitudes in [-180, 180).
+  - `apply_uncertainty_conventions`: renames the member coordinate to `member`, casts its labels to integers, sets the CF `realization` attributes and makes it the leading dimension.
+  - Each one sets its `mlwp_*_trait` attribute, and the dimensions are ordered `(member, time, other, space)`.
 - `variables` argument in the IFS forecast loader. @mpvginde
 - `valid_times` argument (label slice) in the `anemoi-datasets` loader to load part of the record. @michielv
 - `variables` argument in the `anemoi-inference` loader to load a subset of the variables. @mpvginde
@@ -20,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `anemoi-datasets` loader builds a dask graph whose size no longer depends on the length of the record: all variables are split lazily from one shared read, so each on-disk chunk is read once per compute, using zarr's fast basic-indexing path. **Breaking:** the `chunks` argument is removed; dask chunks follow the store's on-disk time chunks. @michielv
 - The `anemoi-inference` loader reads only `time` from each file when loading, through h5netcdf directly, instead of opening every file with `xr.open_dataset` (about 3 s per file with 70 variables). Its dask graph no longer depends on the number of files: one layer per variable, with one chunk per file. **Breaking:** the `chunks`, `engine` and `parallel` arguments and the keyword arguments forwarded to `xr.open_dataset` are removed. @mpvginde
 - The `anemoi-inference` loader skips files whose lead times differ from the most common ones (e.g. a run that stopped early) or that lack a requested variable, with a warning, instead of failing. @mpvginde
+- All bundled loaders apply the `mlwp_data_loaders.conventions` helpers, so their coordinates follow one convention. @mpvginde
+  - The `anemoi-datasets` loader returns float64 latitude/longitude, as stored, instead of float32, with longitudes in [-180, 180) instead of 0–360.
+  - The `anemoi-inference` and IFS forecast loaders return reference times in increasing order whatever the order of the paths, and raise if two files hold the same reference time.
+  - The HARP obstable loader returns `valid_time` as `datetime64[ns]` instead of `datetime64[us]` (pandas 3). **Breaking:** the station `altitude` coordinate is renamed `elevation`, the name in the `point` space profile.
 
 ### Fixed
 - The IFS forecast loader opens files with cfgrib whatever their extension. @mpvginde

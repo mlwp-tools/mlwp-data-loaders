@@ -85,33 +85,31 @@ Each loader module must define a function and assign the correct trait profile a
    - Must set `mlwp_space_trait` (e.g. `Space.GRID`).
    - Must set `mlwp_uncertainty_trait` (e.g. `Uncertainty.DETERMINISTIC`).
 
+The bundled loaders end with the three helpers in `mlwp_data_loaders.conventions`, one per trait axis. Each sets its trait attribute and applies the conventions for its coordinates, including some that `mlwp-data-specs` doesn't check: longitudes in [-180, 180), sorted and unique times at ns resolution, and `member` first. A user loader that calls them gives datasets that align with the bundled loaders' output. Why and how is in [ADR-001](doc/adr/ADR-001_trait-axis-conventions.md).
+
 ### Example Loader (`my_loader.py`)
 
 ```python
 import xarray as xr
-from mlwp_data_specs.api import (
-    SPACE_TRAIT_ATTR,
-    TIME_TRAIT_ATTR,
-    UNCERTAINTY_TRAIT_ATTR,
-    Space,
-    Time,
-    Uncertainty,
+from mlwp_data_specs.api import Space, Time
+
+from mlwp_data_loaders.conventions import (
+    apply_space_conventions,
+    apply_time_conventions,
+    apply_uncertainty_conventions,
 )
 
 def load_dataset(path: str | list[str], **kwargs) -> xr.Dataset:
+    # Files with (time, values) variables and lat/lon coordinates
     if isinstance(path, list):
         ds = xr.open_mfdataset(path, combine="by_coords", **kwargs)
     else:
         ds = xr.open_dataset(path, **kwargs)
 
-    # Example post-processing
-    if "time" in ds.dims:
-        ds = ds.rename({"time": "valid_time"})
-
-    # Assign required traits for validation
-    ds.attrs[TIME_TRAIT_ATTR] = Time.OBSERVATION
-    ds.attrs[SPACE_TRAIT_ATTR] = Space.GRID
-    ds.attrs[UNCERTAINTY_TRAIT_ATTR] = Uncertainty.DETERMINISTIC
-
-    return ds
+    # Rename to the conventional names and set the trait attributes
+    ds = apply_time_conventions(ds, Time.OBSERVATION, valid_time="time")
+    ds = apply_space_conventions(
+        ds, Space.GRID, dim="values", latitude="lat", longitude="lon"
+    )
+    return apply_uncertainty_conventions(ds)
 ```

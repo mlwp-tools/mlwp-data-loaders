@@ -26,7 +26,7 @@ def _write_store(path, time_chunk: int = 1) -> np.ndarray:
             "data": (("time", "variable", "ensemble", "cell"), data),
             "dates": ("time", DATES.values),
             "latitudes": ("cell", np.linspace(40.0, 60.0, N_CELLS)),
-            "longitudes": ("cell", np.linspace(-10.0, 30.0, N_CELLS)),
+            "longitudes": ("cell", np.linspace(0.0, 350.0, N_CELLS)),
         },
         attrs={"variables": VARIABLES},
     )
@@ -54,7 +54,11 @@ def test_load_dataset_drops_forcings_and_matches_store(store) -> None:
     np.testing.assert_array_equal(ds["2t"].values, data[:, 1, 0, :])
     np.testing.assert_array_equal(ds["msl"].values, data[:, 3, 0, :])
     np.testing.assert_array_equal(ds["valid_time"].values, DATES.values)
-    assert ds["latitude"].dtype == np.float32
+    # The store's precision is kept and its 0-360 longitudes are wrapped
+    assert ds["latitude"].dtype == np.float64
+    np.testing.assert_array_equal(
+        ds["longitude"].values, [0.0, 87.5, 175.0, -97.5, -10.0]
+    )
 
 
 def test_load_dataset_selects_variables(store) -> None:

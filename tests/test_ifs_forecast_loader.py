@@ -9,7 +9,7 @@ import pytest
 from loguru import logger
 
 from mlwp_data_loaders.api import load_and_validate_dataset
-from mlwp_data_loaders.ensemble import MEMBER_ATTRS
+from mlwp_data_loaders.conventions.uncertainty import MEMBER_ATTRS
 
 eccodes = pytest.importorskip("eccodes")
 cfgrib = pytest.importorskip("cfgrib")
@@ -180,6 +180,29 @@ def test_several_reference_times_per_file(tmp_path) -> None:
         "grid_index": N_GRID,
     }
     assert ds["t2m"].data.chunksize == (1, 1, N_GRID)
+
+
+def test_paths_in_any_order(tmp_path) -> None:
+    """Files given out of time order give sorted reference times, unchanged chunks."""
+    paths = [
+        _write_grib(tmp_path / f"fc_{date}.grib", dates=(date,))
+        for date in (20260103, 20260101, 20260102)
+    ]
+    ds = forecast.load_dataset(paths)
+
+    assert ds.indexes["reference_time"].is_monotonic_increasing
+    assert ds["t2m"].data.chunksize == (1, 1, N_GRID)
+    np.testing.assert_array_equal(
+        ds["t2m"].isel(lead_time=0, grid_index=0).values,
+        [_value(date, 0, 0) for date in (1, 2, 3)],
+    )
+
+
+def test_duplicate_reference_times_raise(tmp_path) -> None:
+    """Two files holding the same forecast can't be told apart."""
+    paths = [_write_grib(tmp_path / f"fc_{i}.grib") for i in range(2)]
+    with pytest.raises(ValueError, match="Duplicate reference_time"):
+        forecast.load_dataset(paths)
 
 
 def test_skips_file_with_other_lead_times(tmp_path, warnings_logged) -> None:
